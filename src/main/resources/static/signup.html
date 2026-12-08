@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Create Account</title>
+<link rel="stylesheet" href="signup.css">
+</head>
+<body>
+<div class="signup-page">
+<main class="signup-container">
+    <header class="signup-header">
+        <div class="signup-logo">
+            <img src="images/logo.jpeg" alt="DnyanAi logo">
+        </div>
+        <h1>Create Account</h1>
+        <p>Create your account to access the billing system.</p>
+    </header>
+
+    <form id="signupForm">
+        <div class="signup-fields">
+            <div class="signup-input-group">
+                <label for="fullName">Full Name</label>
+                <input id="fullName" name="fullName" type="text" placeholder="Enter your name" autocomplete="name" required>
+            </div>
+            <div class="signup-input-group">
+                <label for="username">UserName</label>
+                <input id="username" name="username" type="text" placeholder="Enter your username" autocomplete="username" required>
+            </div>
+            <div class="signup-input-group">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" placeholder="Enter your email" autocomplete="email" required>
+            </div>
+            <div class="signup-input-group">
+                <label for="mobileNumber">Mobile Number</label>
+                <input id="mobileNumber" name="mobileNumber" type="tel" placeholder="Enter your mobile number" autocomplete="tel" required>
+            </div>
+            <div class="signup-input-group">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" placeholder="Enter password" autocomplete="new-password" required>
+            </div>
+        </div>
+
+        <div class="signup-error" id="signupError" role="alert" hidden></div>
+        <button class="signup-btn" id="signupButton" type="submit">Create Account</button>
+    </form>
+
+    <div class="already-account">
+        Already have an account?
+        <button type="button" onclick="window.location.href='/login.html'">Login</button>
+    </div>
+</main>
+</div>
+
+<script>
+const signupError = document.getElementById("signupError");
+const signupButton = document.getElementById("signupButton");
+
+document.querySelectorAll("#signupForm input").forEach((input) => {
+    input.addEventListener("input", () => {
+        signupError.hidden = true;
+    });
+});
+
+document.getElementById("signupForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    signupError.hidden = true;
+
+    const formData = new FormData(event.currentTarget);
+    const userData = {
+        fullName: formData.get("fullName").trim(),
+        username: formData.get("username").trim(),
+        email: formData.get("email").trim(),
+        mobileNumber: formData.get("mobileNumber").trim(),
+        password: formData.get("password"),
+        allowedAgents: ["bankingagent"]
+    };
+
+    signupButton.disabled = true;
+    signupButton.textContent = "Creating Account...";
+
+    try {
+        const response = await fetch("/api/auth/dnyanaisignup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(userData)
+        });
+        const responseText = await response.text();
+
+        if (!response.ok) {
+            let message = responseText || "Signup failed.";
+            try {
+                const errorData = JSON.parse(responseText);
+                message = errorData.message || message;
+            } catch (error) {
+                if (!(error instanceof SyntaxError)) {
+                    throw error;
+                }
+            }
+            throw new Error(message);
+        }
+
+        alert("Account created successfully!");
+        window.location.href = "/login.html";
+    } catch (error) {
+        signupError.textContent = error.message || "Could not create your account. Please try again.";
+        signupError.hidden = false;
+    } finally {
+        signupButton.disabled = false;
+        signupButton.textContent = "Create Account";
+    }
+});
+</script>
+</body>
+</html>
