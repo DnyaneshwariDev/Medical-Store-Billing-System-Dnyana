@@ -1,3 +1,5 @@
+@import url("/page-controls.css");
+
 .app-popup {
     width: min(440px, calc(100vw - 32px));
     max-width: none;

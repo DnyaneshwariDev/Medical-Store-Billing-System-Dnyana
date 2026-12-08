@@ -738,6 +738,15 @@ border:1px dashed black;
     background:linear-gradient(135deg,#0b3c68,#167bd0);
 }
 
+#billingActions .action-button--sale{
+    color:#fff;
+    background:linear-gradient(135deg,#16834a,#22a45b);
+}
+
+#billingActions .action-button--sale:hover{
+    background:linear-gradient(135deg,#116b3b,#198b4b);
+}
+
 #billingActions .action-button--print{
     color:#fff;
     background:linear-gradient(135deg,#0f4c81,#2196f3);
@@ -1006,7 +1015,7 @@ border:1px dashed black;
 <div class="header">
 <img src="/images/logo.jpeg" class="logo">
 <span>Medical Billing System</span>
- <button class="close-btn" onclick="closePage()">
+ <button class="close-btn page-close-btn" onclick="closePage()">
         ✖ Close
     </button>
 </div>
@@ -1131,6 +1140,9 @@ placeholder="Doctor Name">
     <button class="btn action-button--view" onclick="generateBill()">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
         View
+    </button>
+    <button class="btn action-button--sale" onclick="makeSale()">
+        Make Sale
     </button>
     <button id="printBtn" class="btn action-button--print" onclick="printtBill()">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"></path><path d="M18 12h.01"></path></svg>
@@ -1825,7 +1837,7 @@ for(let row = 0; row < 4; row++){
 
 
 
-function generateBill(){
+function prepareBillDraft(){
 	billItems = billItems.filter(item => item.medicineName.trim());
 	renderTable();
 
@@ -1835,7 +1847,7 @@ function generateBill(){
 			"Add a Medicine",
 			"Add at least one medicine before generating a bill."
 		);
-		return;
+		return false;
 	}
 
 	const invalidItemIndex = billItems.findIndex(item =>
@@ -1859,10 +1871,108 @@ function generateBill(){
 			"input[data-field='medicineName'], input[data-field='quantity'], input[data-field='unitPrice']"
 		);
 		emptyField.focus();
+		return false;
+	}
+
+	return true;
+}
+
+function escapeReceiptText(value){
+	return String(value == null ? "" : value)
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+function generateBill(printAfterPreview){
+	if(!prepareBillDraft()){
 		return;
 	}
 
 	const receiptWindow = window.open("", "_blank", "width=900,height=700");
+	if(!receiptWindow){
+		appPopups.info(
+			"Preview Blocked",
+			"Allow pop-ups to view the unsaved bill preview."
+		);
+		return;
+	}
+
+	const discountPercent = Number(document.getElementById("discount").value) || 0;
+	const subtotal = billItems.reduce(
+		(total, item) => total + Number(item.quantity) * Number(item.unitPrice),
+		0
+	);
+	const discountAmount = subtotal * discountPercent / 100;
+	const netAmount = subtotal - discountAmount;
+	const paidAmount = Number(document.getElementById("paidAmount").value) || 0;
+	const rows = billItems.map(item => `
+		<tr>
+			<td>${escapeReceiptText(item.medicineName)}</td>
+			<td>${escapeReceiptText(item.companyName)}</td>
+			<td>${escapeReceiptText(item.scheduleType)}</td>
+			<td>${escapeReceiptText(item.batchNo)}</td>
+			<td>${escapeReceiptText(item.quantity)}</td>
+			<td>${escapeReceiptText(item.unit)}</td>
+			<td>${Number(item.unitPrice).toFixed(2)}</td>
+		</tr>
+	`).join("");
+
+	receiptWindow.onload = function(){
+		if(printAfterPreview){
+			receiptWindow.focus();
+			receiptWindow.print();
+		}
+	};
+	receiptWindow.document.write(`
+		<html>
+		<head>
+			<title>Bill Preview</title>
+			<style>
+				body{font-family:Arial,sans-serif;padding:20px}
+				.bill{max-width:700px;margin:auto;border:1px solid #000;padding:15px}
+				.header{text-align:center;border-bottom:1px solid #000;padding-bottom:10px}
+				table{width:100%;border-collapse:collapse;margin-top:10px}
+				th,td{border:1px solid #000;padding:6px;text-align:center}
+				.summary{text-align:right}
+			</style>
+		</head>
+		<body>
+			<div class="bill">
+				<div class="header">
+					<h2>MEDICAL STORE</h2>
+					<p>Medical Billing System</p>
+				</div>
+				<p><b>Invoice :</b> ${escapeReceiptText(document.getElementById("invoiceNo").value || "Draft")}</p>
+				<p><b>Date :</b> ${escapeReceiptText(document.getElementById("billDate").value)}</p>
+				<p><b>Customer :</b> ${escapeReceiptText(document.getElementById("customerSearch").value || "Walk-in customer")}</p>
+				<p><b>Doctor :</b> ${escapeReceiptText(document.getElementById("doctorName").value)}</p>
+				<table>
+					<tr><th>Medicine</th><th>Manufacturer</th><th>Schedule</th><th>Batch</th><th>Qty</th><th>Unit</th><th>Rate</th></tr>
+					${rows}
+				</table>
+				<div class="summary">
+					<p><b>Sub Total :</b> ₹ ${subtotal.toFixed(2)}</p>
+					<p><b>Discount (${discountPercent}%) :</b> ₹ ${discountAmount.toFixed(2)}</p>
+					<h3><b>Net Amount :</b> ₹ ${netAmount.toFixed(2)}</h3>
+					<p><b>Paid :</b> ₹ ${paidAmount.toFixed(2)}</p>
+					<p><b>Balance :</b> ₹ ${(netAmount - paidAmount).toFixed(2)}</p>
+				</div>
+				<p style="text-align:center;font-weight:bold">Thank You Visit Again</p>
+			</div>
+		</body>
+		</html>
+	`);
+	receiptWindow.document.close();
+}
+
+function makeSale(){
+	if(!prepareBillDraft()){
+		return;
+	}
+
 	let customerId =
 		document.getElementById("customerId").value;
 
@@ -1912,8 +2022,6 @@ medicines: medicinesPayload
 
 };
 
-let savedBill = null;
-
 fetch("/api/bills",{
 
 method:"POST",
@@ -1934,386 +2042,24 @@ body:JSON.stringify(billRequest)
 })
 
 .then(data=>{
-	savedBill = data;
 	document.getElementById("invoiceNo").value = data.invoiceNo;
-
-	let discountPercent =
-		parseFloat(document.getElementById("discount").value) || 0;
-
-		let subTotal = data.subTotal;
-
-		let discountAmount =
-		(subTotal * discountPercent) / 100;
-
-		let netAmount =
-		subTotal - discountAmount;
-
-		let billContent = `
-			<p><b>Invoice :</b> ${document.getElementById("invoiceNo").value}</p>
-
-		<p><b>Bill No :</b> ${data.id}</p>
-
-		<p><b>Date :</b> ${data.billDate.substring(0,10)}</p>
-
-		<p><b>Customer :</b> ${data.customer ? data.customer.customerName : (billRequest.customerName || "Walk-in customer")}</p>
-
-		<p><b>Doctor :</b> ${data.doctorName}</p>
-
-		<hr>
-
-		<table>
-
-		<tr>
-		<th>Medicine</th>
-		<th>Manufacturer</th>
-		<th>Schedule</th>
-		<th>Batch</th>
-		<th>Qty</th>
-		<th>Unit</th>
-		<th>Rate</th>
-		</tr>
-
-		${billItems.map(item => `
-		<tr>
-		<td>${item.medicineName}</td>
-		<td>${item.companyName || ""}</td>
-		<td>${item.scheduleType || ""}</td>
-		<td>${item.batchNo}</td>
-		<td>${item.quantity}</td>
-		<td>${item.unit}</td>
-		<td>${item.unitPrice}</td>
-		</tr>
-		`).join("")}
-
-		</table>
-
-		<hr>
-
-		<p><b>Sub Total :</b> ₹ ${subTotal.toFixed(2)}</p>
-
-		<p><b>Discount (${discountPercent}%) :</b> ₹ ${discountAmount.toFixed(2)}</p>
-
-		<h3><b>Net Amount :</b> ₹ ${netAmount.toFixed(2)}</h3>
-
-		<p><b>Paid :</b> ₹ ${data.paidAmount}</p>
-
-		<p><b>Balance :</b> ₹ ${(netAmount - data.paidAmount).toFixed(2)}</p>
-
-		`;
-	if(!receiptWindow){
-		appPopups.info(
-			"Bill Saved Successfully",
-			"Bill #" + data.id + " has been saved. Allow pop-ups to view the receipt."
-		);
-		return;
-	}
-
-	receiptWindow.document.write(`
-			<html>
-			<head>
-			<title>Medical Bill</title>
-
-			<style>
-
-			body{
-			    font-family:Arial;
-			    padding:20px;
-			}
-
-			.bill{
-			    width:700px;
-			    margin:auto;
-			    border:1px solid #000;
-			    padding:15px;
-			}
-
-			.header{
-			    text-align:center;
-			    border-bottom:1px solid #000;
-			    padding-bottom:10px;
-			}
-
-			.header h2{
-			    margin:0;
-			}
-
-			table{
-			    width:100%;
-			    border-collapse:collapse;
-			    margin-top:10px;
-			}
-
-			th,td{
-			    border:1px solid #000;
-			    padding:6px;
-			    text-align:center;
-			}
-
-			.summary{
-			    margin-top:15px;
-			    text-align:right;
-			}
-
-			.footer{
-			    text-align:center;
-			    margin-top:20px;
-			    font-weight:bold;
-			}
-
-			</style>
-			</head>
-
-			<body>
-
-			<div class="bill">
-
-			<div class="header">
-			    <h2>🏥 MEDICAL STORE</h2>
-			    <p>Medical Billing System</p>
-			</div>
-
-			${billContent}
-
-			<div class="footer">
-			    Thank You Visit Again
-			</div>
-
-			</div>
-
-			</body>
-			</html>
-			`);
-	receiptWindow.document.close();
-
 	appPopups.success(
-		"Bill Generated Successfully",
-		"Bill #" + data.id + " has been saved successfully."
+		"Sale Completed Successfully",
+		"Sale successful."
 	);
 
 	})
 	.catch(error => {
 		console.error("Bill Generation Error:", error);
-		if(receiptWindow && !receiptWindow.closed){
-			receiptWindow.close();
-		}
-		if(savedBill){
-			appPopups.info(
-				"Bill Saved Successfully",
-				"Bill #" + savedBill.id + " has been saved, but the receipt preview could not be opened."
-			);
-		}else{
-			appPopups.error(
-				"Unable to Generate Bill",
-				"Bill could not be saved. Check your connection and try again."
-			);
-		}
+		appPopups.error(
+			"Unable to Complete Sale",
+			"Bill could not be saved. Check your connection and try again."
+		);
 	});
 
 }
 function printtBill(){
-	let customerId =
-		document.getElementById("customerId").value;
-
-let medicinesPayload=[];
-
-billItems.forEach(item=>{
-
-medicinesPayload.push({
-
-medicineId:item.medicineId,
-quantity:item.quantity
-
-});
-
-});
-
-let billRequest = {
-
-		customerId: customerId || null,
-		customerName:
-	        document.getElementById("customerSearch").value,
-
-doctorName:
-document.getElementById("doctorName").value,
-
-billType:
-document.getElementById("billType").value,
-
-discount:
-parseFloat(
-document.getElementById("discount").value || 0
-),
-
-paidAmount:
-parseFloat(
-document.getElementById("paidAmount").value || 0
-),
-
-medicines: medicinesPayload
-
-};
-
-fetch("/api/bills",{
-
-method:"POST",
-
-headers:{
-"Content-Type":"application/json"
-},
-
-body:JSON.stringify(billRequest)
-
-})
-
-.then(res=>res.json())
-
-.then(data=>{
-
-	let discountPercent =
-		parseFloat(document.getElementById("discount").value) || 0;
-
-		let subTotal = data.subTotal;
-
-		let discountAmount =
-		(subTotal * discountPercent) / 100;
-
-		let netAmount =
-		subTotal - discountAmount;
-
-		let billContent = `
-
-		<p><b>Invoice :</b> ${data.invoiceNo}</p>
-
-		<p><b>Bill No :</b> ${data.id}</p>
-
-		<p><b>Date :</b> ${data.billDate.substring(0,10)}</p>
-
-		<p><b>Customer :</b> ${data.customer.customerName}</p>
-
-		<p><b>Doctor :</b> ${data.doctorName}</p>
-
-		<hr>
-
-		<table>
-
-		<tr>
-		<th>Medicine</th>
-		<th>Manufacturer</th>
-		<th>Schedule</th>
-		<th>Batch</th>
-		<th>Qty</th>
-		<th>Unit</th>
-		<th>Rate</th>
-		</tr>
-
-		${billItems.map(item => `
-		<tr>
-		<td>${item.medicineName}</td>
-		<td>${item.companyName || ""}</td>
-		<td>${item.scheduleType || ""}</td>
-		<td>${item.batchNo}</td>
-		<td>${item.quantity}</td>
-		<td>${item.unit}</td>
-		<td>${item.unitPrice}</td>
-		</tr>
-		`).join("")}
-
-		</table>
-
-		<hr>
-
-		<p><b>Sub Total :</b> ₹ ${subTotal.toFixed(2)}</p>
-
-		<p><b>Discount (${discountPercent}%) :</b> ₹ ${discountAmount.toFixed(2)}</p>
-
-		<h3><b>Net Amount :</b> ₹ ${netAmount.toFixed(2)}</h3>
-
-		<p><b>Paid :</b> ₹ ${data.paidAmount}</p>
-
-		<p><b>Balance :</b> ₹ ${(netAmount - data.paidAmount).toFixed(2)}</p>
-
-		`;
-	let win = window.open("","_blank","width=900,height=700");
-
-	win.document.write(`
-			<html>
-			<head>
-			<title>Medical Bill</title>
-
-			<style>
-
-			body{
-			    font-family:Arial;
-			    padding:20px;
-			}
-
-			.bill{
-			    width:700px;
-			    margin:auto;
-			    border:1px solid #000;
-			    padding:15px;
-			}
-
-			.header{
-			    text-align:center;
-			    border-bottom:1px solid #000;
-			    padding-bottom:10px;
-			}
-
-			.header h2{
-			    margin:0;
-			}
-
-			table{
-			    width:100%;
-			    border-collapse:collapse;
-			    margin-top:10px;
-			}
-
-			th,td{
-			    border:1px solid #000;
-			    padding:6px;
-			    text-align:center;
-			}
-
-			.summary{
-			    margin-top:15px;
-			    text-align:right;
-			}
-
-			.footer{
-			    text-align:center;
-			    margin-top:20px;
-			    font-weight:bold;
-			}
-
-			</style>
-			</head>
-
-			<body>
-
-			<div class="bill">
-
-			<div class="header">
-			    <h2>🏥 MEDICAL STORE</h2>
-			    <p>Medical Billing System</p>
-			</div>
-
-			${billContent}
-
-			<div class="footer">
-			    Thank You Visit Again
-			</div>
-
-			</div>
-
-			</body>
-			</html>
-			`);
-	win.document.close();
-win.print();
-	});
-
+	generateBill(true);
 }
 function medicineChanged(){
 

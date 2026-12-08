@@ -20,6 +20,15 @@ extends JpaRepository<BillItem, Long> {
 			Integer getSaleQty(Long medicineId);
 
 	@Query("""
+			SELECT COALESCE(SUM(item.quantity), 0)
+			FROM BillItem item
+			WHERE item.bill.id = :billId AND item.medicine.id = :medicineId
+			""")
+	Long sumSoldQuantityByBillAndMedicine(
+			@Param("billId") Long billId,
+			@Param("medicineId") Long medicineId);
+
+	@Query("""
 			SELECT COALESCE(SUM(
 			    CASE
 			        WHEN m.id IS NULL THEN COALESCE(bi.amount, 0.0)
@@ -35,14 +44,31 @@ extends JpaRepository<BillItem, Long> {
 			@Param("start") LocalDateTime start,
 			@Param("end") LocalDateTime end);
 
-	@Query("""
-			SELECT m.medicineName AS medicineName,
-			       SUM(bi.quantity) AS saleQuantity
-			FROM BillItem bi
-			JOIN bi.medicine m
-			GROUP BY m.id, m.medicineName
-			ORDER BY SUM(bi.quantity) DESC, m.medicineName ASC
-			""")
+	@Query(value = """
+			WITH sold AS (
+			    SELECT bi.medicine_id,
+			           m.medicine_name,
+			           SUM(bi.quantity) AS sold_quantity
+			    FROM bill_items bi
+			    JOIN medicines m ON m.id = bi.medicine_id
+			    GROUP BY bi.medicine_id, m.medicine_name
+			),
+			returned AS (
+			    SELECT item.medicine_id,
+			           SUM(item.quantity) AS returned_quantity
+			    FROM sale_return_items item
+			    GROUP BY item.medicine_id
+			)
+			SELECT sold.medicine_name AS "medicineName",
+			       GREATEST(
+			           sold.sold_quantity - COALESCE(returned.returned_quantity, 0),
+			           0
+			       ) AS "saleQuantity"
+			FROM sold
+			LEFT JOIN returned ON returned.medicine_id = sold.medicine_id
+			WHERE sold.sold_quantity - COALESCE(returned.returned_quantity, 0) > 0
+			ORDER BY "saleQuantity" DESC, sold.medicine_name ASC
+			""", nativeQuery = true)
 	List<TopMedicineProjection> findTopSellingMedicines(Pageable pageable);
 
 	interface TopMedicineProjection {

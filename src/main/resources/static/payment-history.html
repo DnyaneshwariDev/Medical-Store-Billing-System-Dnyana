@@ -2,6 +2,7 @@
 <html>
 <head>
 <link rel="stylesheet" href="/table-scroll.css">
+<link rel="stylesheet" href="/page-controls.css">
 <script src="/table-scroll.js" defer></script>
 <meta charset="UTF-8">
 <title>Supplier Payment History</title>
@@ -113,7 +114,7 @@ tr:nth-child(even){
 
 Supplier Payment History
 
-<button class="close-btn"
+<button class="close-btn page-close-btn"
 onclick="closePage()">
 ✖ Close
 </button>
@@ -126,6 +127,7 @@ onclick="closePage()">
 
 <select id="supplier"
 onchange="loadHistory()">
+    <option value="">Select Supplier</option>
 </select>
 
 <div class="summary">
@@ -173,21 +175,37 @@ onchange="loadHistory()">
 <script>
 // Load Suppliers
 fetch("/api/suppliers")
-.then(res => res.json())
+.then(res => {
+    if(!res.ok){
+        throw new Error("Supplier list could not be loaded.");
+    }
+    return res.json();
+})
 .then(data => {
 
-    let options = "<option value=''>Select Supplier</option>";
+    if(!Array.isArray(data)){
+        throw new Error("Supplier list response was invalid.");
+    }
 
-    data.forEach(s => {
+    const supplierSelect = document.getElementById("supplier");
+    supplierSelect.innerHTML = "<option value=''>Select Supplier</option>";
 
-        options += `
-        <option value="${s.id}">
-            ${s.supplierName}
-        </option>`;
+    data.filter(function(supplier){
+        return supplier &&
+            supplier.id != null &&
+            typeof supplier.supplierName === "string" &&
+            supplier.supplierName.trim() !== "";
+    }).forEach(function(supplier){
+        const option = document.createElement("option");
+        option.value = String(supplier.id);
+        option.textContent = supplier.supplierName.trim();
+        supplierSelect.appendChild(option);
     });
 
-    document.getElementById("supplier").innerHTML = options;
-
+})
+.catch(error => {
+    console.error("Supplier loading error:", error);
+    alert(error.message || "Supplier list could not be loaded.");
 });
 
 function loadHistory(){

@@ -1,0 +1,44 @@
+button.close-btn.page-close-btn {
+    position: absolute;
+    top: 50%;
+    right: 16px;
+    z-index: 2;
+    display: inline-flex;
+    box-sizing: border-box;
+    min-height: 38px;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 8px 14px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: 6px;
+    background: #dc3545;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    appearance: none;
+    cursor: pointer;
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+button.close-btn.page-close-btn:hover {
+    background: #bb2d3b;
+}
+
+button.close-btn.page-close-btn:focus-visible {
+    outline: 3px solid rgba(220, 53, 69, 0.3);
+    outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+    button.close-btn.page-close-btn {
+        right: 10px;
+        min-height: 34px;
+        padding: 7px 10px;
+        font-size: 12px;
+    }
+}
