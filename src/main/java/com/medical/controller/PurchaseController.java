@@ -3,6 +3,8 @@ package com.medical.controller;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.medical.dto.PurchaseRequest;
@@ -41,5 +43,15 @@ public class PurchaseController {
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    @DeleteMapping("/items/{itemId}")
+    public ResponseEntity<String> deleteItem(@PathVariable Long itemId) {
+        try {
+            service.deleteItem(itemId);
+            return ResponseEntity.noContent().build();
+        } catch (IllegalStateException exception) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
+        }
     }
 }

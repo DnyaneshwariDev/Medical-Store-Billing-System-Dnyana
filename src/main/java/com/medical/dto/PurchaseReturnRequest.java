@@ -3,6 +3,7 @@ package com.medical.dto;
 public class PurchaseReturnRequest {
 
     private Long supplierId;
+    private String invoiceNo;
     private Long medicineId;
     private Integer quantity;
     private String reason;
@@ -22,6 +23,14 @@ public class PurchaseReturnRequest {
 
     public void setSupplierId(Long supplierId) {
         this.supplierId = supplierId;
+    }
+
+    public String getInvoiceNo() {
+        return invoiceNo;
+    }
+
+    public void setInvoiceNo(String invoiceNo) {
+        this.invoiceNo = invoiceNo;
     }
 
     public Long getMedicineId() {

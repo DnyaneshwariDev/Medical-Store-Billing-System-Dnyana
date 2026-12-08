@@ -15,6 +15,7 @@ import com.medical.entity.PurchaseItem;
 import com.medical.entity.Supplier;
 import com.medical.repository.MedicineRepository;
 import com.medical.repository.PurchaseRepository;
+import com.medical.repository.PurchaseItemRepository;
 import com.medical.repository.SupplierRepository;
 
 import jakarta.transaction.Transactional;
@@ -28,6 +29,8 @@ public class PurchaseService {
   private SupplierRepository supplierRepository;
     @Autowired
   private MedicineRepository medicineRepository;
+    @Autowired
+    private PurchaseItemRepository purchaseItemRepository;
 
     public List<Purchase> getAll() {
         return purchaseRepository.findAll();
@@ -99,7 +102,8 @@ public class PurchaseService {
             medicine.setPurchasePrice(item.getPurchaseRate());
             medicine.setMrp(item.getSaleRate());
             medicine.setQuantity(
-                medicine.getQuantity() + item.getQuantity());
+                (medicine.getQuantity() == null ? 0 : medicine.getQuantity())
+                    + item.getQuantity());
             medicine.setBatchNo(item.getBatchNo());
             medicine.setGstPercent(item.getGst());
             medicine.setExpiryDate(item.getExpiryDate());
@@ -125,5 +129,44 @@ public class PurchaseService {
 
     public void delete(Long id) {
         purchaseRepository.deleteById(id);
+    }
+
+    @Transactional
+    public void deleteItem(Long itemId) {
+        PurchaseItem item = purchaseItemRepository.findById(itemId)
+                .orElseThrow(() -> new IllegalArgumentException("Purchase item not found"));
+        Purchase purchase = item.getPurchase();
+        Medicine medicine = item.getMedicine();
+        int quantity = item.getQuantity() == null ? 0 : item.getQuantity();
+        int currentQuantity = medicine.getQuantity() == null ? 0 : medicine.getQuantity();
+
+        if (currentQuantity < quantity) {
+            throw new IllegalStateException(
+                    "This purchase item cannot be deleted because its stock has already been used.");
+        }
+
+        medicine.setQuantity(currentQuantity - quantity);
+        medicineRepository.save(medicine);
+
+        Supplier supplier = purchase.getSupplier();
+        double itemAmount = item.getAmount() == null ? 0.0 : item.getAmount();
+        double supplierBalance = supplier.getBalance() == null ? 0.0 : supplier.getBalance();
+        supplier.setBalance(supplierBalance - itemAmount);
+        supplierRepository.save(supplier);
+
+        purchase.getItems().remove(item);
+        purchaseItemRepository.delete(item);
+
+        if (purchase.getItems().isEmpty()) {
+            purchaseRepository.delete(purchase);
+            return;
+        }
+
+        double total = purchase.getItems().stream()
+                .mapToDouble(purchaseItem ->
+                        purchaseItem.getAmount() == null ? 0.0 : purchaseItem.getAmount())
+                .sum();
+        purchase.setTotalAmount(total);
+        purchaseRepository.save(purchase);
     }
 }

@@ -263,7 +263,7 @@ td{
 
 <span>Purchase Return</span>
 
-<button class="close-btn" onclick="closePage()">
+<button class="close-btn page-close-btn" onclick="closePage()">
 ✖ Close
 </button>
 
@@ -282,7 +282,9 @@ td{
 
 <div class="field">
 <label>Supplier</label>
-<select id="supplier"></select>
+<select id="supplier">
+    <option value="">Select Supplier</option>
+</select>
 </div>
 
 
@@ -414,24 +416,37 @@ Purchase Return History
 /* Load Suppliers */
 
 fetch("/api/suppliers")
-.then(res => res.json())
+.then(res => {
+    if(!res.ok){
+        throw new Error("Supplier list could not be loaded.");
+    }
+    return res.json();
+})
 .then(data => {
 
-let rows = "";
+    if(!Array.isArray(data)){
+        throw new Error("Supplier list response was invalid.");
+    }
 
-data.forEach(s => {
+    const supplierSelect = document.getElementById("supplier");
+    supplierSelect.innerHTML = '<option value="">Select Supplier</option>';
 
-rows += `
-<option value="${s.id}">
-${s.supplierName}
-</option>
-`;
+    data.filter(function(supplier){
+        return supplier &&
+            supplier.id != null &&
+            typeof supplier.supplierName === "string" &&
+            supplier.supplierName.trim() !== "";
+    }).forEach(function(supplier){
+        const option = document.createElement("option");
+        option.value = String(supplier.id);
+        option.textContent = supplier.supplierName.trim();
+        supplierSelect.appendChild(option);
+    });
 
-});
-
-document.getElementById("supplier").innerHTML =
-rows;
-
+})
+.catch(error => {
+    console.error("Supplier loading error:", error);
+    alert(error.message || "Supplier list could not be loaded.");
 });
 
 /* =====================================================
@@ -588,6 +603,9 @@ function saveReturn(){
        SAVE
     ========================= */
 
+    const saveButton = document.getElementById("saveBtn");
+    saveButton.disabled = true;
+
     fetch("/api/purchase-returns", {
 
         method:"POST",
@@ -603,12 +621,32 @@ function saveReturn(){
     .then(async res => {
 
         if(!res.ok){
+            const responseText = await res.text();
+            let responseMessage = "";
+            if(responseText){
+                try {
+                    const responseBody = JSON.parse(responseText);
+                    responseMessage = responseBody.detail ||
+                        responseBody.message ||
+                        responseBody.error ||
+                        responseBody.title ||
+                        "";
+                } catch(error) {
+                    responseMessage = responseText;
+                }
+            }
 
-            let message =
-                await res.text();
+            if(res.status >= 500){
+                if(/not enough stock/i.test(responseMessage)){
+                    throw new Error(responseMessage);
+                }
+                throw new Error(
+                    "The server could not save this purchase return. Please try again later."
+                );
+            }
 
             throw new Error(
-                message || "Save failed"
+                responseMessage || `Request failed (HTTP ${res.status}).`
             );
 
         }
@@ -630,10 +668,16 @@ function saveReturn(){
             error
         );
 
-        alert(
-            "Purchase Return save failed."
-        );
+        const networkFailure = error instanceof TypeError ||
+            /failed to fetch|networkerror|load failed/i.test(error.message || "");
+        const message = networkFailure
+            ? "Could not connect to the server. Check your connection and try again."
+            : error.message || "The purchase return could not be saved.";
+        appPopups.error("Unable to Save Purchase Return", message);
 
+    })
+    .finally(() => {
+        saveButton.disabled = false;
     });
 
 }

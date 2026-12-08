@@ -103,21 +103,37 @@ body{
 
 
 .row{
-
-    display:flex;
-
-gap:10px;
-
-    align-items:center;
+    display:grid;
+    grid-template-columns:repeat(3, minmax(0, 1fr));
+    gap:16px;
+    align-items:start;
 }
-
 
 .field{
-
-    flex:1;
-
+    min-width:0;
 }
 
+.row label{
+    display:block;
+}
+
+.row input,
+.row select{
+    width:100%;
+    box-sizing:border-box;
+}
+
+@media (max-width: 720px){
+    .row{
+        grid-template-columns:1fr;
+    }
+}
+
+#savedReturnNotice{
+    margin:8px 0;
+    color:#176b35;
+    font-weight:600;
+}
 
 label{
 
@@ -310,7 +326,7 @@ td{
 <span>Sale Return / Credit Note</span>
 
 
-<button class="close-btn" onclick="closePage()">
+<button class="close-btn page-close-btn" onclick="closePage()">
 ✖ Close
 </button>
 
@@ -384,6 +400,8 @@ td{
 
 <h2>Medicine Return</h2>
 
+<p id="savedReturnNotice" role="status" hidden></p>
+
 
 <table>
 
@@ -443,6 +461,7 @@ Save Return
 
 let customers = [];
 let billOpen = false;
+let returnDateEnterArmed = false;
 
 
 /* =====================================================
@@ -962,6 +981,7 @@ function selectCustomer(customer){
     document.getElementById("customerResult").style.display = "none";
 
     customerIndex = -1;
+    billOpen = false;
 
     // Customer चे bills load करा
     loadBills(customer.id);
@@ -1158,7 +1178,11 @@ document
 
          this.focus();
 
-         this.click();
+         if(typeof this.showPicker === "function"){
+             this.showPicker();
+         } else {
+             this.click();
+         }
 
          return;
 
@@ -1229,6 +1253,7 @@ function loadBillItems(){
         .getElementById("billNo")
         .value;
 
+    document.getElementById("savedReturnNotice").hidden = true;
 
     if(!billId){
 
@@ -1314,12 +1339,14 @@ function loadBillItems(){
                             type="number"
                             class="returnQty"
                             min="0"
+                            step="1"
                             max="${quantity}"
                             data-rate="${unitPrice}"
                             data-qty="${quantity}"
                             value="0"
                             ${medicineId ? "" : 'disabled title="This bill-only item does not change inventory."'}
                             oninput="calculateReturn()"
+                            onchange="calculateReturn()"
                         >
 
                     </td>
@@ -1345,11 +1372,12 @@ function loadBillItems(){
         .getElementById("returnTable")
         .innerHTML = rows;
 
-
-        /*
-         * Quantity boxes तयार झाल्यावर
-         * first quantity ला focus
-         */
+        const firstReturnQuantity = document.querySelector(
+            "#returnTable .returnQty:not([disabled])"
+        );
+        if(firstReturnQuantity){
+            firstReturnQuantity.focus();
+        }
 
     })
 
@@ -1380,68 +1408,33 @@ function calculateReturn(){
         );
 
 
-    inputs.forEach(function(input, index){
+    inputs.forEach(function(input){
+        const row = input.closest("tr");
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        const amountCell = row.querySelector(".amount");
+        const rate = Number(input.dataset.rate);
+        const sold = Number(input.dataset.qty);
+        let qty = input.value === "" ? 0 : Number(input.value);
 
-        let qty =
-            parseInt(
-                input.value || 0
-            );
-
-
-        let rate =
-            parseFloat(
-                input.dataset.rate || 0
-            );
-
-
-        let sold =
-            parseInt(
-                input.dataset.qty || 0
-            );
-
+        if(!Number.isFinite(qty)){
+            qty = 0;
+        }
 
         if(qty < 0){
-
             qty = 0;
-
-            input.value = 0;
-
+            input.value = "0";
         }
-
 
         if(qty > sold){
-
-            alert(
-                "Return quantity cannot exceed sold quantity"
-            );
-
-
+            alert("Return quantity cannot exceed sold quantity");
             qty = sold;
-
-            input.value = sold;
-
+            input.value = String(sold);
         }
 
-
-        let amount =
-            qty * rate;
-
-
-        let amountCells =
-            document.querySelectorAll(
-                ".amount"
-            );
-
-
-        if(amountCells[index]){
-
-            amountCells[index]
-                .innerHTML =
-                amount.toFixed(2);
-
-        }
-
-
+        const amount = checkbox && !checkbox.checked
+            ? 0
+            : qty * rate;
+        amountCell.textContent = amount.toFixed(2);
         total += amount;
 
     });
@@ -1545,23 +1538,38 @@ document
     if(e.key !== "Enter")
         return;
 
-
     e.preventDefault();
     e.stopPropagation();
 
-
-    let qty =
-        document.querySelector(
-            ".returnQty"
-        );
-
-
-    if(qty){
-
-        qty.focus();
-
+    if(returnDateEnterArmed){
+        const today = new Date();
+        const month = String(today.getMonth() + 1).padStart(2, "0");
+        const day = String(today.getDate()).padStart(2, "0");
+        this.value = `${today.getFullYear()}-${month}-${day}`;
+        this.dispatchEvent(new Event("input", { bubbles: true }));
+        this.dispatchEvent(new Event("change", { bubbles: true }));
+        this.blur();
+    } else {
+        returnDateEnterArmed = true;
+        if(typeof this.showPicker === "function"){
+            this.showPicker();
+        } else {
+            this.click();
+        }
     }
 
+});
+
+document
+.getElementById("returnDate")
+.addEventListener("change", function(){
+    returnDateEnterArmed = false;
+});
+
+document
+.getElementById("returnDate")
+.addEventListener("blur", function(){
+    returnDateEnterArmed = false;
 });
 
 
@@ -1571,89 +1579,113 @@ document
 
 function saveReturn(){
 
-    let items = [];
-
-
-    let inputs =
-        document.querySelectorAll(
-            ".returnQty"
-        );
-
-
-    inputs.forEach(function(input, index){
-
-        let qty =
-            parseInt(
-                input.value || 0
-            );
-
-
-        if(qty > 0){
-
-            let amount =
-                document.querySelectorAll(
-                    ".amount"
-                )[index]
-                .innerHTML;
-
-
-            items.push({
-
-                medicineId:
-                    input
-                    .closest("tr")
-                    .dataset.id,
-
-                quantity:
-                    qty,
-
-                amount:
-                    amount
-
-            });
-
-        }
-
-    });
-
-
-    if(items.length === 0){
-
-        alert(
-            "Select return quantity"
-        );
-
-        let qty =
-            document.querySelector(
-                ".returnQty"
-            );
-
-
-        if(qty){
-            qty.focus();
-        }
-
-        return;
-
-    }
-
-
     let billId =
         document
         .getElementById("billNo")
         .value;
 
-
     if(!billId){
+        alert("Please select Bill No");
+        document.getElementById("billNo").focus();
+        return;
+    }
 
-        alert(
-            "Please select Bill No"
-        );
+    const quantityInputs = document.querySelectorAll(
+        "#returnTable .returnQty"
+    );
+    if(quantityInputs.length === 0){
+        loadBillItems();
+        return;
+    }
 
-        document
-        .getElementById("billNo")
-        .focus();
+    const availableQuantityInputs = Array.from(quantityInputs)
+        .filter(function(input){
+            return !input.disabled;
+        });
+    if(availableQuantityInputs.length === 0){
+        alert("This bill has no returnable medicine items.");
+        return;
+    }
 
+    let items = [];
+    let returnedItems = [];
+
+    calculateReturn();
+
+    let invalidQuantity = false;
+    const rows = Array.from(
+        document.querySelectorAll("#returnTable tr")
+    );
+
+    rows.forEach(function(row){
+        const input = row.querySelector(".returnQty");
+        if(!input){
+            return;
+        }
+
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        if(checkbox && !checkbox.checked){
+            return;
+        }
+
+        const rawQuantity = input.value.trim();
+        if(rawQuantity === ""){
+            return;
+        }
+
+        const qty = Number(rawQuantity);
+        const sold = Number(input.dataset.qty);
+        if(!Number.isFinite(qty) || !Number.isInteger(qty) || qty < 0 || qty > sold){
+            invalidQuantity = true;
+            return;
+        }
+        if(qty === 0){
+            return;
+        }
+
+        const medicineId = Number(row.dataset.id);
+        const rate = Number(input.dataset.rate);
+        if(!Number.isSafeInteger(medicineId) || medicineId <= 0 || !Number.isFinite(rate)){
+            invalidQuantity = true;
+            return;
+        }
+
+        const amount = qty * rate;
+        items.push({
+            medicineId: medicineId,
+            quantity: qty,
+            amount: amount
+        });
+
+        returnedItems.push({
+            medicineName: row.cells[0].textContent.trim(),
+            batchNo: row.cells[1].textContent.trim(),
+            soldQuantity: row.cells[2].textContent.trim(),
+            quantity: qty,
+            rate: rate,
+            amount: amount
+        });
+    });
+
+    if(invalidQuantity){
+        alert("Return quantities must be whole numbers within the sold quantity.");
+        const invalidInput = Array.from(
+            document.querySelectorAll("#returnTable .returnQty")
+        ).find(function(input){
+            const qty = Number(input.value);
+            return input.value !== "" &&
+                (!Number.isFinite(qty) || !Number.isInteger(qty) ||
+                 qty < 0 || qty > Number(input.dataset.qty));
+        });
+        if(invalidInput){
+            invalidInput.focus();
+        }
+        return;
+    }
+
+
+    if(items.length === 0){
+        availableQuantityInputs[0].focus();
         return;
 
     }
@@ -1721,13 +1753,36 @@ function saveReturn(){
 
         }
 
-        return res.json();
-
     })
 
-    .then(data => {
+    .then(() => {
 
-        appPopups.alert("Sale Return Saved").then(() => location.reload());
+        const returnTable =
+            document.getElementById("returnTable");
+        returnTable.innerHTML = "";
+
+        returnedItems.forEach(function(item){
+            const row = document.createElement("tr");
+            [
+                item.medicineName,
+                item.batchNo,
+                item.soldQuantity,
+                item.quantity,
+                Number(item.rate).toFixed(2),
+                Number(item.amount).toFixed(2)
+            ].forEach(function(value){
+                const cell = document.createElement("td");
+                cell.textContent = value;
+                row.appendChild(cell);
+            });
+            returnTable.appendChild(row);
+        });
+
+        document.getElementById("savedReturnNotice").textContent =
+            `Return saved for Bill No ${billId} on ${returnDate}.`;
+        document.getElementById("savedReturnNotice").hidden = false;
+
+        appPopups.alert("Sale Return Saved");
 
     })
 

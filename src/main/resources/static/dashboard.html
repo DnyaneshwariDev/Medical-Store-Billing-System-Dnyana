@@ -939,9 +939,11 @@ View Full Bill History
     </div>
 
 </div>
-<script src="/common-loader.js?v=3"></script>
+<script src="/common-loader.js?v=4"></script>
 <script>
 let dashboardAlerts = {lowStock: [], expiring: []};
+const dashboardRenderedData = new Map();
+const dashboardCachePrefix = "medical-store-dashboard:v1:";
 window.onload = function() {
 
         document
@@ -950,12 +952,75 @@ window.onload = function() {
 };
 
 function fetchDashboardJson(url){
-    return fetch(url).then(response=>{
+    return fetch(url, {cache:"no-store"}).then(response=>{
         if(!response.ok){
             throw new Error(`Dashboard request failed (${response.status}): ${url}`);
         }
         return response.json();
     });
+}
+
+function getDashboardCachedData(url){
+    try{
+        const cached = sessionStorage.getItem(dashboardCachePrefix + url);
+        return cached === null ? undefined : JSON.parse(cached);
+    }catch(error){
+        console.warn(`Could not read dashboard cache (${url}):`, error);
+        return undefined;
+    }
+}
+
+function cacheDashboardData(url, data){
+    try{
+        sessionStorage.setItem(dashboardCachePrefix + url, JSON.stringify(data));
+    }catch(error){
+        console.warn(`Could not save dashboard cache (${url}):`, error);
+    }
+}
+
+function serializeDashboardData(data){
+    if(Array.isArray(data)){
+        return `[${data.map(serializeDashboardData).join(",")}]`;
+    }
+    if(data && typeof data === "object"){
+        return `{${Object.keys(data).sort().map(key =>
+            `${JSON.stringify(key)}:${serializeDashboardData(data[key])}`
+        ).join(",")}}`;
+    }
+    return JSON.stringify(data);
+}
+
+function renderDashboardDataIfChanged(url, data, render){
+    if(dashboardRenderedData.has(url) &&
+       serializeDashboardData(dashboardRenderedData.get(url)) === serializeDashboardData(data)){
+        return;
+    }
+    render(data);
+    dashboardRenderedData.set(url, data);
+}
+
+function loadDashboardJson(url, render){
+    const cachedData = getDashboardCachedData(url);
+    if(cachedData === undefined){
+        return fetchDashboardJson(url).then(data=>{
+            renderDashboardDataIfChanged(url, data, render);
+            cacheDashboardData(url, data);
+        });
+    }
+
+    renderDashboardDataIfChanged(url, cachedData, render);
+    return fetchDashboardJson(url).then(data=>{
+        if(serializeDashboardData(cachedData) === serializeDashboardData(data)){
+            return;
+        }
+        renderDashboardDataIfChanged(url, data, render);
+        cacheDashboardData(url, data);
+    });
+}
+
+function loadDashboardSection(sectionIds, urls, load, label){
+    const skipLoading = urls.every(url => getDashboardCachedData(url) !== undefined);
+    return CommonLoader.runSection(sectionIds, load, label, {skipLoading});
 }
 
 function renderDashboardChart(canvasId, config){
@@ -974,7 +1039,7 @@ function renderDashboardChart(canvasId, config){
 }
 
 function loadDashboardSummary(){
-    return fetchDashboardJson("/api/dashboard/stast").then(data=>{
+    return loadDashboardJson("/api/dashboard/stast", data=>{
         document.getElementById("medicines").innerText = data.totalMedicines;
         document.getElementById("customers").innerText = data.totalCustomers;
         document.getElementById("outOfStock").innerText = data.outOfStock;
@@ -987,7 +1052,7 @@ function loadDashboardSummary(){
 }
 
 function loadMedicineAlerts(){
-    return fetchDashboardJson("/api/dashboard/alerts").then(data=>{
+    return loadDashboardJson("/api/dashboard/alerts", data=>{
         const lowStock = data && Array.isArray(data.lowStock) ? data.lowStock : [];
         const expiring = data && Array.isArray(data.expiring) ? data.expiring : [];
         dashboardAlerts = {lowStock, expiring};
@@ -1010,7 +1075,7 @@ function loadMedicineAlerts(){
 }
 
 function loadSalesGraph(){
-    return fetchDashboardJson("/api/dashboard/sales").then(data=>{
+    return loadDashboardJson("/api/dashboard/sales", data=>{
         renderDashboardChart("salesChart", {
             type:'line',
             data:{
@@ -1022,7 +1087,7 @@ function loadSalesGraph(){
 }
 
 function loadPurchaseGraph(){
-    return fetchDashboardJson("/api/dashboard/purchase").then(data=>{
+    return loadDashboardJson("/api/dashboard/purchase", data=>{
         renderDashboardChart("purchaseChart", {
             type:'bar',
             data:{
@@ -1034,7 +1099,7 @@ function loadPurchaseGraph(){
 }
 
 function loadInventoryGraph(){
-    return fetchDashboardJson("/api/dashboard/inventory").then(data=>{
+    return loadDashboardJson("/api/dashboard/inventory", data=>{
         renderDashboardChart("inventoryChart", {
             type:'pie',
             data:{
@@ -1047,7 +1112,7 @@ function loadInventoryGraph(){
 }
 
 function loadTopMedicines(){
-    return fetchDashboardJson("/api/dashboard/top-medicines").then(data=>{
+    return loadDashboardJson("/api/dashboard/top-medicines", data=>{
         renderDashboardChart("medicineChart", {
             type:'doughnut',
             data:{
@@ -1064,7 +1129,7 @@ function loadTopMedicines(){
 }
 
 function loadRecentPurchases(){
-    return fetchDashboardJson("/api/dashboard/recent-purchases").then(data=>{
+    return loadDashboardJson("/api/dashboard/recent-purchases", data=>{
         let rows = "";
         data.forEach(p=>{
             rows += `
@@ -1081,7 +1146,7 @@ function loadRecentPurchases(){
 }
 
 function loadRecentBills(){
-    return fetchDashboardJson("/api/dashboard/recent-bills").then(data=>{
+    return loadDashboardJson("/api/dashboard/recent-bills", data=>{
         let rows = "";
         data.forEach(b=>{
             rows += `
@@ -1098,7 +1163,7 @@ function loadRecentBills(){
 }
 
 function loadLowStockMedicines(){
-    return fetchDashboardJson("/api/inventory/low-stock").then(data=>{
+    return loadDashboardJson("/api/inventory/low-stock", data=>{
         if(!Array.isArray(data)){
             throw new Error("Low stock response was invalid");
         }
@@ -1116,7 +1181,7 @@ function loadLowStockMedicines(){
 }
 
 function loadExpiringMedicines(){
-    return fetchDashboardJson("/api/inventory/expiring-soon").then(data=>{
+    return loadDashboardJson("/api/inventory/expiring-soon", data=>{
         if(!Array.isArray(data)){
             throw new Error("Expiring medicines response was invalid");
         }
@@ -1135,7 +1200,7 @@ function loadExpiringMedicines(){
 
 function loadDashboardData(){
     return Promise.all([
-        CommonLoader.runSection([
+        loadDashboardSection([
             "medicinesState",
             "customersState",
             "outOfStockState",
@@ -1144,34 +1209,39 @@ function loadDashboardData(){
             "todaySalesState",
             "todayPurchaseState",
             "todayProfitState"
-        ], loadDashboardSummary, "Loading summary..."),
-        CommonLoader.runSection([
+        ], ["/api/dashboard/stast"], loadDashboardSummary, "Loading summary..."),
+        loadDashboardSection([
             "lowStockAlertsState",
             "expiringAlertsState"
-        ], loadMedicineAlerts, "Loading alerts..."),
-        CommonLoader.runSection("salesChartState", loadSalesGraph, "Loading sales..."),
-        CommonLoader.runSection(
+        ], ["/api/dashboard/alerts"], loadMedicineAlerts, "Loading alerts..."),
+        loadDashboardSection("salesChartState", ["/api/dashboard/sales"], loadSalesGraph, "Loading sales..."),
+        loadDashboardSection(
             "topMedicinesChartState",
+            ["/api/dashboard/top-medicines"],
             loadTopMedicines,
             "Loading medicines..."
         ),
-        CommonLoader.runSection(
+        loadDashboardSection(
             "inventoryChartState",
+            ["/api/dashboard/inventory"],
             loadInventoryGraph,
             "Loading inventory..."
         ),
-        CommonLoader.runSection(
+        loadDashboardSection(
             "purchaseChartState",
+            ["/api/dashboard/purchase"],
             loadPurchaseGraph,
             "Loading purchases..."
         ),
-        CommonLoader.runSection(
+        loadDashboardSection(
             "recentPurchasesState",
+            ["/api/dashboard/recent-purchases"],
             loadRecentPurchases,
             "Loading purchases..."
         ),
-        CommonLoader.runSection(
+        loadDashboardSection(
             "recentBillsState",
+            ["/api/dashboard/recent-bills"],
             loadRecentBills,
             "Loading bills..."
         )
@@ -1179,6 +1249,13 @@ function loadDashboardData(){
 }
 
 loadDashboardData();
+window.addEventListener("pageshow", function(event){
+    if(event.persisted){
+        loadDashboardData().catch(error=>{
+            console.error("Dashboard refresh after navigation failed:", error);
+        });
+    }
+});
 
 function showLowStockMedicines(){
 

@@ -235,7 +235,7 @@ select:focus{
 
 <span>Supplier Payment Entry</span>
 
-<button class="close-btn" onclick="closePage()">
+<button class="close-btn page-close-btn" onclick="closePage()">
 ✖ Close
 </button>
 
@@ -254,7 +254,9 @@ select:focus{
 
 <div class="field">
 
- <select id="supplier"></select>
+ <select id="supplier">
+     <option value="">Select Supplier</option>
+ </select>
 </div>
 </div>
 <div class="row">
@@ -393,28 +395,37 @@ function loadSuppliers(){
 
     fetch("/api/suppliers")
 
-    .then(res => res.json())
+    .then(res => {
+        if(!res.ok){
+            throw new Error("Supplier list could not be loaded.");
+        }
+        return res.json();
+    })
 
     .then(data => {
 
-        suppliers = data;
+        if(!Array.isArray(data)){
+            throw new Error("Supplier list response was invalid.");
+        }
 
-        let select =
-            document.getElementById("supplier");
-
-        let options = "";
-
-        data.forEach(function(s){
-
-            options += `
-                <option value="${s.id}">
-                    ${s.supplierName}
-                </option>
-            `;
-
+        suppliers = data.filter(function(supplier){
+            return supplier &&
+                supplier.id != null &&
+                typeof supplier.supplierName === "string" &&
+                supplier.supplierName.trim() !== "";
         });
 
-        select.innerHTML = options;
+        const select =
+            document.getElementById("supplier");
+
+        select.innerHTML = '<option value="">Select Supplier</option>';
+
+        suppliers.forEach(function(supplier){
+            const option = document.createElement("option");
+            option.value = String(supplier.id);
+            option.textContent = supplier.supplierName.trim();
+            select.appendChild(option);
+        });
 
     })
 
@@ -428,6 +439,13 @@ function loadSuppliers(){
     });
 
 }
+
+document.getElementById("supplier").addEventListener("change", function(){
+    if(!supplierOpen){
+        supplierSelected = Boolean(this.value);
+        this.size = 1;
+    }
+});
 
 
 /* =====================================================

@@ -128,6 +128,10 @@ box-shadow:0 2px 10px rgba(0,0,0,.2);
 
 }
 
+#saveBtn{
+    margin-top:15px;
+}
+
 input,select{
     padding:10px;
     margin:5px;
@@ -593,7 +597,7 @@ th{
 <div class="header">
 <img src="/images/logo.jpeg" class="logo">
 <span>Purchase Entry</span>
- <button class="close-btn" onclick="closePage()">
+ <button class="close-btn page-close-btn" onclick="closePage()">
         ✖ Close
     </button>
 </div>
@@ -708,7 +712,7 @@ th{
 <th>Expiry Date</th>
 <th>Gst</th>
 <th>Amount</th>
-<th></th>
+<th>Action</th>
 </tr>
 </thead>
 
@@ -718,17 +722,15 @@ th{
 </table>
 
 
+<button id="saveBtn" class="btn" onclick="savePurchase()">
+Save Purchase
+</button>
+
 <div class="total-box">
 
 Total : ₹ <span id="totalAmount">0</span>
 
 </div>
-
-<br>
-
-<button id="saveBtn" onclick="savePurchase()">
-Save Purchase
-</button>
 
 </div>
 
@@ -748,6 +750,20 @@ supplierSelect.addEventListener("change", function(){
     document.getElementById("supplierId").value =
         supplierSelect.value;
 
+    if(supplierSelect.value){
+        document.getElementById("medicineSearch").focus();
+    }
+
+});
+
+supplierSelect.addEventListener("keydown", function(e){
+
+    if(e.key === "Enter" && supplierSelect.value){
+        e.preventDefault();
+        e.stopPropagation();
+        document.getElementById("medicineSearch").focus();
+    }
+
 });
 
 function loadSuppliers(){
@@ -756,7 +772,14 @@ function loadSuppliers(){
     .then(res => res.json())
     .then(data => {
 
-        suppliers = Array.isArray(data) ? data : [];
+        suppliers = Array.isArray(data)
+            ? data.filter(function(supplier){
+                return supplier &&
+                    supplier.id != null &&
+                    typeof supplier.supplierName === "string" &&
+                    supplier.supplierName.trim() !== "";
+            })
+            : [];
 
         supplierSelect.innerHTML =
             '<option value="">Select Supplier</option>';
@@ -764,8 +787,8 @@ function loadSuppliers(){
         suppliers.forEach(function(supplier){
 
             let option = document.createElement("option");
-            option.value = supplier.id;
-            option.textContent = supplier.supplierName;
+            option.value = String(supplier.id);
+            option.textContent = supplier.supplierName.trim();
             supplierSelect.appendChild(option);
 
         });
@@ -1296,9 +1319,9 @@ document.getElementById("totalAmount")
 function updatePurchaseTableScroll(){
     const table = document.querySelector(".purchase-items-table");
     const wrapper = table.closest(".table-scroll-wrapper");
-    const visibleRows = Array.from(table.tBodies[0].rows).slice(0, 4);
+    const visibleRows = Array.from(table.tBodies[0].rows).slice(0, 3);
 
-    if(table.tBodies[0].rows.length <= 4){
+    if(table.tBodies[0].rows.length <= 3){
         wrapper.style.maxHeight = "";
         return;
     }
@@ -1386,7 +1409,7 @@ body:JSON.stringify(request)
 })
 .then(async res=>{
     if(!res.ok){
-        throw new Error(await res.text() || "Purchase save failed");
+        throw new Error(`Purchase save failed (HTTP ${res.status}).`);
     }
     return res.json();
 })
@@ -1401,7 +1424,6 @@ body:JSON.stringify(request)
     purchaseItems = [];
 
     renderTable();
-    loadPurchases();
 
 
     /* =========================
@@ -1460,7 +1482,10 @@ body:JSON.stringify(request)
 })
 .catch(error=>{
     console.error("Purchase Save Error:", error);
-    alert(error.message || "Purchase save failed.");
+    const description = error instanceof TypeError
+        ? "The purchase service could not be reached. Check the server connection and try again."
+        : error.message || "The server could not save the purchase. Please try again.";
+    appPopups.error("Unable to Save Purchase", description);
 })
 .finally(()=>{
     saveButton.disabled = false;
@@ -1516,6 +1541,11 @@ function loadPurchases(){
 	<td>${item.expiryDate}</td>
 	<td>${item.gst}</td>
 	<td>${item.amount}</td>
+	<td>
+		<button type="button" onclick="deleteSavedPurchaseItem(${item.id})">
+			Delete
+		</button>
+	</td>
 
 	</tr>
 	`;
@@ -1537,16 +1567,81 @@ function loadPurchases(){
     });
 
 	}
+
+function deleteSavedPurchaseItem(itemId){
+    appPopups.confirm("Delete this saved purchase item?", {
+        title: "Delete Purchase Item?",
+        description: "This will update stock and supplier balance.",
+        confirmText: "Delete Item",
+        subject: "purchase item"
+    }).then(confirmed => {
+        if(!confirmed){
+            return;
+        }
+
+        fetch(`/api/purchases/items/${itemId}`, {
+            method: "DELETE"
+        })
+        .then(async response => {
+            if(!response.ok){
+                throw new Error(await response.text() || "Purchase item could not be deleted.");
+            }
+            loadPurchases();
+        })
+        .catch(error => {
+            console.error("Purchase item deletion failed:", error);
+            appPopups.error("Unable to Delete Purchase Item", error.message || "Purchase item could not be deleted.");
+        });
+    });
+}
+
 window.onload = function(){
 
     document.getElementById("invoiceNo").focus();
-    loadPurchases();
+    purchaseItems = [];
+    document.getElementById("purchaseTable").innerHTML = "";
+    document.getElementById("totalAmount").innerText = "0";
 
 };
+const purchaseDateInput = document.getElementById("purchaseDate");
+let purchaseDateEnterArmed = false;
+
+purchaseDateInput.addEventListener("blur", function(){
+    purchaseDateEnterArmed = false;
+});
+
+purchaseDateInput.addEventListener("change", function(){
+    purchaseDateEnterArmed = false;
+});
+
 document.addEventListener("keydown", function(e){
     if(e.key !== "Enter")
        return;
 
+    if(document.activeElement.id === "purchaseDate"){
+        e.preventDefault();
+        e.stopPropagation();
+
+        if(purchaseDateEnterArmed){
+            const today = new Date();
+            const month = String(today.getMonth() + 1).padStart(2, "0");
+            const day = String(today.getDate()).padStart(2, "0");
+            purchaseDateInput.value =
+                `${today.getFullYear()}-${month}-${day}`;
+            purchaseDateInput.dispatchEvent(new Event("input", { bubbles: true }));
+            purchaseDateInput.dispatchEvent(new Event("change", { bubbles: true }));
+            purchaseDateInput.blur();
+        } else {
+            purchaseDateEnterArmed = true;
+            if(typeof purchaseDateInput.showPicker === "function"){
+                purchaseDateInput.showPicker();
+            } else {
+                purchaseDateInput.click();
+            }
+        }
+
+        return;
+    }
 
     if(
         document.activeElement.tagName === "TEXTAREA"

@@ -108,6 +108,30 @@ border:1px solid #ddd;
     background:#bb2d3b;
 
 }
+
+.header{
+    position:relative;
+    display:flex;
+    min-height:80px;
+    align-items:center;
+    justify-content:center;
+    margin-bottom:20px;
+    padding:12px 190px;
+    border-radius:8px;
+    background:linear-gradient(135deg,#0f4c81,#2196f3);
+    color:white;
+    font-size:28px;
+    font-weight:bold;
+}
+
+.header .logo{
+    position:absolute;
+    left:20px;
+    width:170px;
+    height:60px;
+    border-radius:10px;
+    object-fit:contain;
+}
 </style>
 <link rel="stylesheet" href="/app-popups.css">
 <script src="/app-popups.js"></script>
@@ -117,13 +141,12 @@ border:1px solid #ddd;
 
 <div class="container">
 
-
-    <button class="close-btn" onclick="closePage()">
-        ✖ Close
-    </button>
 <div class="header">
 <img src="/images/logo.jpeg" class="logo">
 <span>Company Master</span>
+<button class="close-btn page-close-btn" onclick="closePage()">
+    ✖ Close
+</button>
 </div>
 
 

@@ -1,7 +1,8 @@
 window.CommonLoader = {
     activeSections: new Map(),
+    loadedSections: new Set(),
 
-    runSection(sectionIds, load, label = "Loading..."){
+    runSection(sectionIds, load, label = "Loading...", options = {}){
         const ids = Array.isArray(sectionIds) ? sectionIds : [sectionIds];
         const key = ids.join("|");
         const activeRun = this.activeSections.get(key);
@@ -14,15 +15,18 @@ window.CommonLoader = {
             throw new Error(`Dashboard state element was not found: ${ids.join(", ")}`);
         }
 
-        targets.forEach(target => this.showLoading(target, label));
+        if(!this.loadedSections.has(key) && !options.skipLoading){
+            targets.forEach(target => this.showLoading(target, label));
+        }
 
         const run = (async()=>{
             try{
                 await load();
+                this.loadedSections.add(key);
                 targets.forEach(target => this.showSuccess(target));
             }catch(error){
                 console.error(`Dashboard section load failed (${ids.join(", ")}):`, error);
-                targets.forEach(target => this.showError(target, ids, load, label));
+                targets.forEach(target => this.showError(target, ids, load, label, options));
             }finally{
                 this.activeSections.delete(key);
             }
@@ -56,7 +60,7 @@ window.CommonLoader = {
         target.setAttribute("aria-busy", "false");
     },
 
-    showError(target, ids, load, label){
+    showError(target, ids, load, label, options){
         target.hidden = false;
         target.classList.remove("dashboard-state--loading");
         target.classList.add("dashboard-state", "dashboard-state--error");
@@ -71,7 +75,7 @@ window.CommonLoader = {
         retry.className = "dashboard-retry";
         retry.textContent = "Retry";
         retry.addEventListener("click", () => {
-            this.runSection(ids, load, label);
+            this.runSection(ids, load, label, options);
         }, { once: true });
 
         target.append(message, retry);

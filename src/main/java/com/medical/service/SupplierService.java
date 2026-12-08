@@ -1,5 +1,6 @@
 package com.medical.service;
 
+import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,15 @@ public class SupplierService {
     private SupplierRepository repository;
 
     public List<Supplier> getAll() {
-        return repository.findAll();
+        return repository.findAll().stream()
+                .filter(supplier -> supplier.getId() != null)
+                .filter(supplier -> supplier.getSupplierName() != null
+                        && !supplier.getSupplierName().trim().isEmpty())
+                .sorted(Comparator.comparing(
+                        (Supplier supplier) -> supplier.getSupplierName().trim(),
+                        String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(Supplier::getId))
+                .toList();
     }
 
     public Supplier save(Supplier supplier) {
